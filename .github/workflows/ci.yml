@@ -28,4 +28,4 @@ jobs:
           go build
       - name: Test
         run: |
-          go test -v ./
+          go test -v ./...
