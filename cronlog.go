@@ -21,7 +21,9 @@ func output(command []string, text string, config Config) {
 		hostname, _ := os.Hostname()
 		attributes := map[string]string{"Host": hostname, "Command": strings.Join(command, " ")}
 
-		PostToSlack(message, attributes, config.Slack)
+		if err := PostToSlack(message, attributes, config.Slack); err != nil {
+			fmt.Fprintln(os.Stderr, "Error: could not post to Slack:", err)
+		}
 	}
 }
 
