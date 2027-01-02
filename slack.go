@@ -2,10 +2,14 @@ package main
 
 import (
 	"encoding/json"
-	"io"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/url"
+	"time"
 )
+
+var slackClient = &http.Client{Timeout: 10 * time.Second}
 
 type Field struct {
 	Title string `json:"title"`
@@ -25,9 +29,9 @@ type Payload struct {
 	Attachments []Attachment `json:"attachments,omitempty"`
 }
 
-func PostToSlack(text string, attributes map[string]string, slackConfig SlackConfig) string {
+func PostToSlack(text string, attributes map[string]string, slackConfig SlackConfig) error {
 	if slackConfig.Url == "" {
-		return "pass"
+		return nil
 	}
 
 	fields := []Field{}
@@ -35,19 +39,30 @@ func PostToSlack(text string, attributes map[string]string, slackConfig SlackCon
 		fields = append(fields, Field{key, value, true})
 	}
 
-	params, _ := json.Marshal(Payload{
+	params, err := json.Marshal(Payload{
 		text,
 		slackConfig.Username,
 		slackConfig.Channel,
 		[]Attachment{{"danger", fields}}})
+	if err != nil {
+		return err
+	}
 
-	resp, _ := http.PostForm(
+	resp, err := slackClient.PostForm(
 		slackConfig.Url,
 		url.Values{"payload": {string(params)}},
 	)
-
-	body, _ := io.ReadAll(resp.Body)
+	if err != nil {
+		// url.Error includes the webhook URL, which is a secret.
+		if urlErr, ok := errors.AsType[*url.Error](err); ok {
+			return urlErr.Err
+		}
+		return err
+	}
 	defer func() { _ = resp.Body.Close() }()
 
-	return string(body)
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("unexpected status: %s", resp.Status)
+	}
+	return nil
 }
